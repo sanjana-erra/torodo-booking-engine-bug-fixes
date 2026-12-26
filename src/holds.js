@@ -155,8 +155,16 @@ export function confirmHold(db, holdId, now) {
   }
 
   if (hold.status === 'released') {
-    throw new ApiError(409, 'HOLD_RELEASED', 'This hold was released.');
+  if (now >= hold.expires_at) {
+    throw new ApiError(
+      410,
+      'HOLD_EXPIRED',
+      'This hold has expired. Please hold the slot again.'
+    );
   }
+
+  throw new ApiError(409, 'HOLD_RELEASED', 'This hold was released.');
+}
 
   // Expiry is inclusive: now >= expires_at means expired.
   if (now >= hold.expires_at) {
