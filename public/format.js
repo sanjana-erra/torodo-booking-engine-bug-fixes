@@ -1,14 +1,20 @@
+
 // Small display helpers shared by the booking page (public/app.js) and the tests.
 // All money in this project is an integer number of paise (100 paise = 1 rupee).
 
 /**
  * Formats paise as Indian rupees for people to read.
- *   140000     -> '₹1,400'
- *   15760000   -> '₹1,57,600'   (Indian grouping: lakh, crore)
- *   80050      -> '₹800.50'     (paise shown only when they are not zero)
+ * 140000   -> ₹1,400
+ * 15760000 -> ₹1,57,600
+ * 80050    -> ₹800.50
  */
 export function formatRupees(paise) {
-  return `₹${paise.toLocaleString('en-US')}`;
+  const rupees = paise / 100;
+
+  return `₹${rupees.toLocaleString('en-IN', {
+    minimumFractionDigits: Number(paise) % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  })}`;
 }
 
 /** '18:00' -> '6 pm', '06:00' -> '6 am', '12:00' -> '12 noon', '24:00' -> 'midnight' */

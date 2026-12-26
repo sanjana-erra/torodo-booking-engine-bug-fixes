@@ -1,9 +1,8 @@
-
 // Slots: one-hour blocks that customers can book on a pitch.
 // Rules: booking-rules.md sections 1 and 3.
 import { getPitch } from './venues.js';
 import { priceFor } from './pricing.js';
-import { daysBetween, istParts, isValidDate, weekdayOf } from './ist.js';
+import { daysBetween, istParts, istMs, isValidDate, weekdayOf } from './ist.js';
 
 const SLOT_ID_RE = /^([A-Z]+-[A-Z]\d)-(\d{4}-\d{2}-\d{2})-(\d{2})$/;
 const MIN_NOTICE_MS = 60 * 60 * 1000;
@@ -15,12 +14,14 @@ export function makeSlotId(pitchId, date, hour) {
   return `${pitchId}-${date}-${String(hour).padStart(2, '0')}`;
 }
 
-/** Splits 'VN-C1-2026-12-19-18' into its parts. Returns null if the text or the pitch is unknown. */
+/** Splits a slot ID into its parts. */
 export function parseSlotId(slotId) {
   const m = SLOT_ID_RE.exec(String(slotId ?? ''));
   if (!m) return null;
+
   const pitch = getPitch(m[1]);
   if (!pitch) return null;
+
   return { slotId: m[0], pitch, date: m[2], hour: Number(m[3]) };
 }
 
@@ -34,8 +35,6 @@ export function openHours(pitch, date) {
   if (venue.closedDays.includes(weekday)) return [];
 
   const open = Number(venue.opens.slice(0, 2));
-
-  // Use the special closing time on configured late-close days.
   const isLateCloseDay = venue.lateClose?.days.includes(weekday);
 
   const closingTime = isLateCloseDay
@@ -43,7 +42,6 @@ export function openHours(pitch, date) {
     : venue.closes;
 
   const close = Number(closingTime.slice(0, 2));
-
   const hours = [];
 
   for (let h = open; h < close; h++) {
@@ -57,22 +55,27 @@ export function slotExists(slot) {
   return openHours(slot.pitch, slot.date).includes(slot.hour);
 }
 
-/** When the slot starts, in milliseconds since 1970. */
+/** When the slot starts, as an IST instant. */
 export function slotStartMs(date, hour) {
-  return new Date(`${date}T${hh(hour)}:00`).getTime();
+  return istMs(date, hour);
 }
 
-/** True if a free slot may be held right now (section 3: notice and how far ahead). */
+/** True if a free slot may be held right now. */
 export function isBookable(date, hour, now) {
-  return slotStartMs(date, hour) - now >= MIN_NOTICE_MS && daysBetween(istParts(now).date, date) <= MAX_DAYS_AHEAD;
+  return (
+    slotStartMs(date, hour) - now >= MIN_NOTICE_MS &&
+    daysBetween(istParts(now).date, date) <= MAX_DAYS_AHEAD
+  );
 }
 
-/** The slot grid for one pitch on one date, as returned by GET /api/slots. */
+/** The slot grid for one pitch on one date. */
 export async function gridFor(db, pitch, date, now) {
   const rows = db.prepare(
     `SELECT slot_id, status FROM holds
-     WHERE pitch_id = ? AND slot_id LIKE ? AND status IN ('active', 'confirmed')`,
-  ).all(pitch.id, `${pitch.id}-${date}-%`);
+     WHERE pitch_id = ? AND slot_id LIKE ?
+       AND status IN ('active', 'confirmed')
+       AND (status = 'confirmed' OR expires_at > ?)`,
+  ).all(pitch.id, `${pitch.id}-${date}-%`, now);
 
   const state = new Map();
 
@@ -88,7 +91,8 @@ export async function gridFor(db, pitch, date, now) {
 
   for (const hour of openHours(pitch, date)) {
     const slotId = makeSlotId(pitch.id, date, hour);
-    const status = state.get(slotId) ?? (isBookable(date, hour, now) ? 'free' : 'closed');
+    const status = state.get(slotId) ??
+      (isBookable(date, hour, now) ? 'free' : 'closed');
 
     slots.push({
       slotId,
