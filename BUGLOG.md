@@ -26,3 +26,16 @@ The `holds_by_slot` index is not unique. Therefore, it does not prevent two cust
 ## One thing I learned
 
 I learned that small mistakes in business rules can cause incorrect bookings, prices and customer experiences. I also learned that automated tests are important for checking edge cases and that database constraints are needed to protect against simultaneous booking conflicts.
+## Test Results
+
+**Before fixes:**
+- Total tests: 39
+- Passed: 22
+- Failed: 17
+
+**After fixes:**
+- Total tests: 39
+- Passed: 39
+- Failed: 0
+
+All 39 test cases passed after implementing the fixes.
